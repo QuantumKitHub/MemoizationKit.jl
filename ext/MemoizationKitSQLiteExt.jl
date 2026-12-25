@@ -20,11 +20,11 @@ struct Store
 end
 
 function Store(path; immutable = false)
-    if immutable # an artifact: read-only, and no locks
-        db = SQLite.DB(string("file:", replace(path, '%' => "%25", '?' => "%3f", '#' => "%23"), "?mode=ro&immutable=1"))
+    db = if immutable # an artifact: read-only, and no locks
+        SQLite.DB(string("file:", replace(path, '%' => "%25", '?' => "%3f", '#' => "%23"), "?mode=ro&immutable=1"))
     else
         mkpath(dirname(path))
-        db = SQLite.DB(path)
+        SQLite.DB(path)
     end
     try
         SQLite.busy_timeout(db, BUSY_TIMEOUT)
@@ -154,8 +154,8 @@ function lookup(f::F, s::Stores, ::Type{S}, ::Type{V}, key, args, kw, o) where {
         bytes = attempt(() -> load(store, h, kb), "read the disk cache at $(store.db.file)")
         bytes === nothing && continue
         # an entry that cannot be read, or of another type, is a miss and is overwritten
-        v = attempt(() -> Some(deserialize(S(IOBuffer(bytes)))), nothing)
-        v !== nothing && something(v) isa V && (Threads.atomic_add!(s.hits, 1); return something(v)::V)
+        cached = attempt(() -> Some(deserialize(S(IOBuffer(bytes)))), nothing)
+        cached !== nothing && something(cached) isa V && (Threads.atomic_add!(s.hits, 1); return something(cached)::V)
     end
     Threads.atomic_add!(s.misses, 1)
     v = _compute(f, o, V, args, kw)
